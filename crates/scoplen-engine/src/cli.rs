@@ -23,6 +23,8 @@ use crate::generated_open_ssh::GeneratedOpenSshState;
 
 #[cfg(any(windows, target_os = "macos"))]
 mod connect;
+#[cfg(any(windows, target_os = "macos"))]
+mod setup;
 pub(crate) mod workspace;
 
 /// Shared application data and keystore namespace for both CLI distributions.
@@ -31,6 +33,10 @@ const HELP: &str = "Scoplen CLI (sssh)
 
 Usage:
   sssh                           Choose a workspace and saved Login
+  sssh init [--passphrase-file <path>]
+  sssh host add [--name <name>] --address <host> [--port <port>] --user <user>
+    (--identity-file <path> | --password-stdin)
+  sssh host trust <name|login-id> --fingerprint SHA256:<expected>
   sssh --profile <local|profile-uuid> [options]    Choose a Login
   sssh profile list [--json] [--catalog-passphrase-file <path>]
   sssh host list [--json] [options]
@@ -57,7 +63,11 @@ With no target, sssh offers ready workspaces unless a profile is already set.
 Options: --profile <local|profile-uuid>,
 --passphrase-file <path>, --catalog-passphrase-file <path> (Personal).
 Use a saved name, address, [IPv6]:port or Login ID from sssh host list.
-Verify each host key in Scoplen first. Commands run once on the remote shell.
+init, host add and host trust write only Local. They also accept --profile local,
+--passphrase-file <path> and --json. Close other workspace writers first.
+Pipe exact password bytes without a trailing newline. Use an unencrypted SSH key
+for --identity-file. Confirm the host fingerprint independently with the operator.
+Commands run once on the remote shell.
 
 Use an installed device-local profile UUID from sssh profile list.
 Passphrase files contain exact nonempty UTF-8; whitespace and final newlines count.
@@ -150,12 +160,22 @@ fn dispatch(mut args: VecDeque<OsString>, version: &'static str) -> Result<u8, F
         Some("profile" | "config" | "export" | "--help" | "-h" | "--version" | "-V")
     ) {
         if (args.is_empty() && !terminal)
-            || (matches!(first, Some("connect" | "host"))
+            || (matches!(first, Some("connect" | "host" | "init"))
                 && args.len() == 2
                 && args[1].to_str().is_some_and(|arg| matches!(arg, "--help" | "-h")))
+            || (first == Some("host")
+                && args.len() == 3
+                && matches!(args[1].to_str(), Some("add" | "trust"))
+                && matches!(args[2].to_str(), Some("--help" | "-h")))
         {
             stdout.lock().write_all(HELP.as_bytes())?;
             return Ok(0);
+        }
+        if first == Some("init")
+            || (first == Some("host")
+                && matches!(args.get(1).and_then(|s| s.to_str()), Some("add" | "trust")))
+        {
+            return setup::run(args);
         }
         return connect::run(args, terminal);
     }
@@ -325,9 +345,7 @@ fn profile_label(id: Option<uuid::Uuid>) -> String {
 fn data_directory() -> Result<PathBuf, Failure> {
     if let Some(directory) = std::env::var_os("SPL_DATA_DIR") {
         if directory.is_empty() {
-            return Err(Failure::operation(
-                "SPL_DATA_DIR must name the existing desktop data directory.",
-            ));
+            return Err(Failure::operation("SPL_DATA_DIR must name a workspace data directory."));
         }
         // Keep its exact spelling: the platform keystore also uses this namespace.
         return Ok(PathBuf::from(directory));
@@ -336,7 +354,7 @@ fn data_directory() -> Result<PathBuf, Failure> {
         .map(|root| root.join(IDENTIFIER))
         .ok_or_else(|| {
             Failure::operation(
-                "Could not locate desktop data. Set SPL_DATA_DIR to its existing directory.",
+                "Could not locate workspace data. Set SPL_DATA_DIR to its directory.",
             )
         })
 }

@@ -24,6 +24,8 @@ use crate::{
     profiles::OpenSshExportProfile,
 };
 
+#[cfg(test)]
+mod first_use;
 mod trust;
 pub use trust::trust_first_host_key;
 
