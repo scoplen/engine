@@ -106,14 +106,22 @@ fn registry() -> Result<&'static Registry, Failure> {
         return Ok(registry);
     }
     let mut registry = Registry::default();
-    crate::ipc().export(Inspect(&mut registry), Path::new(""))?;
+    crate::workspace_ipc().export(Inspect(&mut registry), Path::new(""))?;
     Ok(REGISTRY.get_or_init(|| registry))
 }
 
-// The generated desktop contract supplies the exact tagged unions and nested
-// JSON field names. It is documentation only and never grants dispatch rights.
-fn describe(name: &str, command: &Operation) -> Value {
-    let bindings = include_str!("../../../web/app/src/ipc/bindings.ts").replace("\r\n", "\n");
+// Render only when asked for a description. This uses the exact registry
+// selected by the executable, with no frontend checkout or stale snapshot.
+fn bindings() -> Result<String, Failure> {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("commands.ts");
+    crate::workspace_ipc()
+        .export(specta_typescript::Typescript::default(), &path)
+        .map_err(|_| Failure::operation("Could not describe the workspace commands."))?;
+    Ok(std::fs::read_to_string(path)?.replace("\r\n", "\n"))
+}
+
+fn describe(name: &str, command: &Operation, bindings: &str) -> Value {
     let marker = format!("\t{}: (", camel(name));
     let signature = bindings
         .split_once(&marker)
@@ -155,7 +163,7 @@ enum Mode {
 
 static MODE: OnceLock<Mode> = OnceLock::new();
 
-pub(super) fn dispatch(args: VecDeque<OsString>) -> Result<u8, Failure> {
+pub(super) fn dispatch(args: VecDeque<OsString>, version: &str) -> Result<u8, Failure> {
     let words: Vec<_> = args.iter().map(|w| w.to_str().unwrap_or_default()).collect();
     let mode = match words.as_slice() {
         [] | ["--help" | "-h"] => {
@@ -184,7 +192,7 @@ pub(super) fn dispatch(args: VecDeque<OsString>) -> Result<u8, Failure> {
                 Failure::usage("Unknown workspace operation. Use sssh workspace list.")
             })?;
             if words[0] == "describe" {
-                output(&describe(name, command))?;
+                output(&describe(name, command, &bindings()?))?;
                 return Ok(0);
             }
             if io::stdin().is_terminal() && !command.arguments.is_empty() {
@@ -207,7 +215,7 @@ pub(super) fn dispatch(args: VecDeque<OsString>) -> Result<u8, Failure> {
         }
     };
     MODE.set(mode).map_err(|_| Failure::operation("A workspace is already running."))?;
-    crate::run_workspace()
+    crate::run_workspace(version)
 }
 
 #[derive(Deserialize)]
@@ -583,9 +591,11 @@ mod tests {
     }
 
     #[test]
-    fn workspace_registry_matches_desktop_bindings_without_plugin_commands() {
+    fn workspace_registry_matches_native_bindings_without_desktop_or_plugin_commands() {
         let registry = registry().unwrap();
-        let bindings = include_str!("../../../web/app/src/ipc/bindings.ts");
+        let bindings = bindings().unwrap();
+        assert!(!registry.commands.contains_key("desktop_update"));
+        assert!(!registry.commands.contains_key("desktop_update_status"));
         assert!(registry.commands.contains_key("inventory_hosts"));
         assert!(registry.commands.contains_key("session_connect"));
         assert!(!registry.commands.contains_key(PREFERENCES));
@@ -605,7 +615,7 @@ mod tests {
                 assert!(params.contains(&format!("{argument}: ")), "{name} has no {argument}");
             }
         }
-        let info = describe("inventory_hosts", &registry.commands["inventory_hosts"]);
+        let info = describe("inventory_hosts", &registry.commands["inventory_hosts"], &bindings);
         assert!(info["types"]["HostSource"].as_str().unwrap().contains("group"));
         assert_eq!(registry.commands["session_connect"].arguments.last().unwrap(), "messages");
     }

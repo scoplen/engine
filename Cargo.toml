@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/scoplen-client-core",
     "crates/scoplen-client-platform",
+    "crates/scoplen-engine",
 ]
 
 [workspace.package]
