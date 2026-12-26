@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! One foreground SSH operation on an exact, saved Scoplen Login.
+//! Foreground SSH operations on an exact, saved Scoplen Login.
 //! No desktop IPC, implicit trust, interactive program approvals or automatic retries.
 
 use std::{
@@ -23,6 +23,12 @@ use crate::{
     inventory::{HostConnectionLogin, HostSummary},
     profiles::OpenSshExportProfile,
 };
+
+mod trust;
+pub use trust::trust_first_host_key;
+
+const FIRST_KEY: &str =
+    "Verify the host fingerprint independently, then run sssh host trust before connecting.";
 
 /// The display row and Login revision that the caller selected together.
 #[derive(Clone, Copy)]
@@ -90,7 +96,7 @@ pub fn select<'a>(
     });
     let first = matches
         .next()
-        .ok_or("No matching saved Login. Check sssh host list or add a Host in Scoplen.")?;
+        .ok_or("No matching saved Login. Check sssh host list or use sssh host add in Local.")?;
     if matches.next().is_some() {
         return Err(
             "More than one saved Login matches. Use sssh host list, then sssh connect <login-id>.",
@@ -118,13 +124,23 @@ pub async fn run(
     profile.recheck().map_err(|_| "The selected profile changed. Select it again.")?;
     let id = Uuid::parse_str(&target.login.id).map_err(|_| "Invalid saved Login ID.")?;
     let plan = resolve_preparation_plan(&store, id)
-        .map_err(|_| "Check this Login, credential and route in Scoplen.")?;
+        .map_err(|_| "Check sssh host list and the saved credential and route.")?;
     if plan.target_context().revision.as_ref() != Some(&target.login.revision) {
         return Err("The saved Login or route changed. Select it again.");
     }
     let control = PreparationControl::default();
     let connection = prepare_resolved_connection(&store, plan, &control, |event| match event {
         PreparationEvent::Progress { .. } | PreparationEvent::Verified { .. } => Ok(()),
+        PreparationEvent::Trust { context, host_key, .. }
+            if context.total == 1
+                && context.target
+                && context.source.is_none()
+                && !host_key.changed
+                && host_key.review.is_none()
+                && trust::can_enroll(&store, target) =>
+        {
+            Err(FIRST_KEY.into())
+        }
         PreparationEvent::Trust { .. } => {
             Err("Review the host key in Scoplen before connecting.".into())
         }
@@ -132,10 +148,11 @@ pub async fn run(
     })
     .await
     .map_err(|error| match error {
+        super::preparation::PreparationError::Local(message) if message == FIRST_KEY => FIRST_KEY,
         super::preparation::PreparationError::Local(_) => {
             "Review the host key, credentials and route in Scoplen before connecting."
         }
-        _ => "SSH connection or authentication failed. Check the saved Login in Scoplen.",
+        _ => "SSH connection or authentication failed. Check the address and saved credentials.",
     })?;
     let result = async {
         profile.recheck().map_err(|_| "The selected profile changed. Select it again.")?;

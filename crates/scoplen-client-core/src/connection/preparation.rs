@@ -735,28 +735,37 @@ fn accept_key(
                         .into_writes()?,
                 });
             }
-            let now = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |d| d.as_millis().try_into().unwrap_or(u64::MAX));
-            writes.push(LocalWrite {
-                id: None,
-                object_type: TrustRecord::TYPE,
-                fields: TrustRecordChange {
-                    host: Edit::Set(host),
-                    key: Edit::Set(key.key.clone()),
-                    fingerprint: Edit::Set(key.fingerprint.clone()),
-                    provenance: Some(Provenance::Manual),
-                    accepted_at: Edit::Set(now),
-                    accepted_by_device: Edit::Set(store.device_id()),
-                    accepted_by_account: account.map_or(Edit::Keep, Edit::Set),
-                    ..Default::default()
-                }
-                .into_writes()?,
-            });
+            writes.push(manual_host_key(store.device_id(), account, host, key)?);
             Ok(writes)
         })
         .map(|_| ())
         .map_err(|e| e.to_string())
+}
+
+pub(super) fn manual_host_key(
+    device: Uuid,
+    account: Option<Uuid>,
+    host: Uuid,
+    key: &HostKeyPresentation,
+) -> Result<LocalWrite, RecordError> {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis().try_into().unwrap_or(u64::MAX));
+    Ok(LocalWrite {
+        id: None,
+        object_type: TrustRecord::TYPE,
+        fields: TrustRecordChange {
+            host: Edit::Set(host),
+            key: Edit::Set(key.key.clone()),
+            fingerprint: Edit::Set(key.fingerprint.clone()),
+            provenance: Some(Provenance::Manual),
+            accepted_at: Edit::Set(now),
+            accepted_by_device: Edit::Set(device),
+            accepted_by_account: account.map_or(Edit::Keep, Edit::Set),
+            ..Default::default()
+        }
+        .into_writes()?,
+    })
 }
 
 /// Resolve the entire chain locally, then prepare each hop in order.
