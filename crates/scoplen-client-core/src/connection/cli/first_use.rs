@@ -110,6 +110,8 @@ async fn standalone_first_connection() {
     )
     .await;
     let listing = cli.run(&["host", "list", "--json"], 0).await;
+    cli.run(&["init"], 0).await;
+    assert_eq!(cli.run(&["host", "list", "--json"], 0).await, listing);
     let report: serde_json::Value = serde_json::from_slice(&listing).unwrap();
     assert!(report["version"] == 1 && report["profile"] == "local");
     let logins = report["logins"].as_array().unwrap();
