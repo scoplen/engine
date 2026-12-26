@@ -1,0 +1,140 @@
+name: check
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+
+jobs:
+  rust:
+    name: Rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Show pinned toolchain
+        run: rustup show active-toolchain
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - name: Test
+        env:
+          SCOPLEN_MACOS_TEST_KEYCHAIN: isolated
+        run: cargo test --locked --workspace --all-targets --no-fail-fast
+      - name: Verify private copy markers on the disposable runner clipboard
+        env:
+          SCOPLEN_TEST_DISPOSABLE_CLIPBOARD: "yes"
+        run: cargo test --locked -p scoplen-client-platform --test clipboard -- --ignored
+
+  dependencies:
+    name: Rust dependencies
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned dependency checkers
+        run: cargo install --locked cargo-deny@0.20.2 cargo-machete@0.9.2 cargo-audit@0.22.2
+      - name: Verify dependency review boundaries
+        run: python3 scripts/test-audit-lockfile.py
+      - name: Licenses, advisories, bans, and sources
+        run: cargo deny --locked --all-features check
+      - name: Audit the complete lockfile
+        run: python3 scripts/audit-lockfile.py
+      - name: Unused dependencies
+        run: cargo machete
+
+  ssh-private-key-interop:
+    name: OpenSSH key and proxy interoperability
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check fixture handling and workspace preferences
+        run: node --test scripts/test-live-team-ssh.test.mjs crates/scoplen-engine/tests/workspace-preferences.test.mjs
+      - name: Ed25519, NIST ECDSA, and RSA SHA-2 acceptance and refusal
+        shell: pwsh
+        run: ./scripts/test-ssh-private-key.ps1
+      - name: OpenSSH import to SSH and SFTP
+        shell: pwsh
+        run: ./scripts/test-openssh-import.ps1
+      - name: SOCKS5, HTTP CONNECT, and saved ProxyCommand trust, timeout, and cleanup
+        shell: pwsh
+        run: ./scripts/test-ssh-proxy-route.ps1
+      - name: Saved SSH-agent identity, trust, failure, timeout, and cancellation
+        shell: pwsh
+        run: ./scripts/test-ssh-agent-unix.ps1
+      - name: Saved jump chains, independent trust and credentials, cancellation, and reconnect
+        shell: pwsh
+        run: ./scripts/test-ssh-jump.ps1
+      - name: Saved Interactive PAM, accepted factors, refusal, cancellation, reconnect, and Jump
+        shell: pwsh
+        run: ./scripts/test-ssh-keyboard-interactive.ps1
+      - name: Command password provider, per-hop confirmation, failures, cancellation, and reconnect
+        shell: pwsh
+        run: ./scripts/test-ssh-command-password.ps1
+      - name: Command private-key provider, encrypted-key retry, per-hop confirmation, and reconnect
+        shell: pwsh
+        run: ./scripts/test-ssh-command-private-key.ps1
+      - name: Rust terminal reconnect, normal exit, cancellation, current credentials, and exhaustion
+        shell: pwsh
+        run: ./scripts/test-ssh-session-reconnect.ps1
+      - name: Recent history after one SSH client is killed while another stays connected
+        shell: pwsh
+        run: ./scripts/test-ssh-recent-recovery.ps1
+      - name: Saved typed snippet preparation and current-terminal OpenSSH input
+        shell: pwsh
+        run: ./scripts/test-ssh-snippet.ps1
+      - name: Independent terminal panes and explicit saved split workspace restoration
+        shell: pwsh
+        run: ./scripts/test-ssh-workspace.ps1
+      - name: Login-attached Local and SOCKS share terminal SSH, SFTP, Stop, and reconnect
+        shell: pwsh
+        run: ./scripts/test-ssh-attached-forwards.ps1
+      - name: Exact saved Agent forwarding, real second-hop SSH, SFTP, tunnels and cancellation
+        shell: pwsh
+        run: ./scripts/test-ssh-agent-forwarding.ps1
+      - name: Terminal-owned SFTP files, recursive directory copies, refusal, and cancellation
+        shell: pwsh
+        run: ./scripts/test-ssh-session-files.ps1
+      - name: Standalone local TCP forwarding without session channels, preparation, and cleanup
+        shell: pwsh
+        run: ./scripts/test-ssh-local-forward.ps1
+      - name: Standalone Dynamic SOCKS forwarding, remote resolution, application counters, and cleanup
+        shell: pwsh
+        run: ./scripts/test-ssh-dynamic-forward.ps1
+      - name: Standalone Remote TCP forwarding, fixed local targets, requested scope, and cleanup
+        shell: pwsh
+        run: ./scripts/test-ssh-remote-forward.ps1
+
+  windows-agent-interop:
+    name: Windows native agent login
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start isolated runner OpenSSH agent
+        shell: pwsh
+        run: |
+          Set-Service ssh-agent -StartupType Manual
+          Start-Service ssh-agent
+      - name: Saved AgentStream identity, SSH command, and failure controls
+        shell: pwsh
+        run: ./scripts/test-ssh-agent-windows.ps1
