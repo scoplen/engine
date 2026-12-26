@@ -9,8 +9,12 @@ authors.workspace = true
 repository.workspace = true
 publish = false
 
+[features]
+default = ["standalone"]
+standalone = ["dep:tauri-build"]
+
 [build-dependencies]
-tauri-build.workspace = true
+tauri-build = { workspace = true, optional = true }
 
 [dependencies]
 base64.workspace = true

@@ -15,3 +15,9 @@ one engine revision for every crate it uses and mirrors the protocol patches
 from the root Cargo manifest. Test both applications against the same revision
 when changing shared behavior. Check the generated desktop bindings and run the
 standalone CLI with an isolated workspace, including refusal and retry paths.
+
+Standalone CLI builds use the default `standalone` feature to embed the private
+workspace page. Tauri hosts set `default-features = false` on `scoplen-engine`
+and supply their own context through `run_desktop` and `run_desktop_cli`. This
+keeps a single set of Windows version resources in each executable. Each
+executable still links its Common Controls v6 manifest.

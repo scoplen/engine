@@ -38,6 +38,8 @@ jobs:
         env:
           SCOPLEN_TEST_DISPOSABLE_CLIPBOARD: "yes"
         run: cargo test --locked -p scoplen-client-platform --test clipboard -- --ignored
+      - name: Link with a host-owned application context
+        run: cargo test --locked -p scoplen-engine --no-default-features --test host_registry
 
   dependencies:
     name: Rust dependencies

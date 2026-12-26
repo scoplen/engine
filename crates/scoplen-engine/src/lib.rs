@@ -353,14 +353,19 @@ fn workspace_ipc() -> Builder<tauri::Wry> {
 }
 
 fn run_workspace(version: &str) -> ! {
-    if let Some(host) = DESKTOP.get() {
-        run_native((host.context)(), (host.builder)(), (host.ipc)(), Some(host.setup), true);
-    } else {
-        let mut context = tauri::generate_context!();
-        context.package_info_mut().version =
-            version.parse().expect("the CLI package has a valid version");
-        run_native(context, tauri::Builder::default(), ipc(), None, true);
-    }
+    let (mut context, builder, setup) = match DESKTOP.get() {
+        Some(host) => ((host.context)(), (host.builder)(), Some(host.setup)),
+        #[cfg(feature = "standalone")]
+        None => (tauri::generate_context!(), tauri::Builder::default(), None),
+        #[cfg(not(feature = "standalone"))]
+        None => {
+            eprintln!("The host did not provide a workspace context.");
+            std::process::exit(1);
+        }
+    };
+    context.package_info_mut().version =
+        version.parse().expect("the CLI package has a valid version");
+    run_native(context, builder, workspace_ipc(), setup, true);
     std::process::exit(1);
 }
 
