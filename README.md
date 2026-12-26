@@ -3,6 +3,8 @@
 Shared Rust libraries for the [Scoplen desktop app](https://github.com/scoplen/client)
 and [sssh](https://github.com/scoplen/sssh). Install either application independently.
 This repository builds libraries and tests. It does not install a desktop app or a CLI.
+The library API is in active prerelease development. Applications pin an exact
+Git revision so upgrades can be reviewed and tested together.
 
 | Crate | Responsibility |
 | --- | --- |
@@ -41,9 +43,6 @@ cargo test --locked --workspace --all-targets
 The separate script tests use Node's built-in test runner. CI also checks real
 OpenSSH interoperability, native agents and dependency policy. Review the
 [checks](.github/workflows/check.yml) before changing a platform boundary.
-Consumers pin the same engine revision for every crate they use and carry the
-workspace's protocol patches in their root manifest. Rebuild and test each
-distribution before advancing its pin.
 
-Contributions use SPDX headers and Developer Certificate of Origin sign-offs
-(`git commit -s`). [Apache License 2.0](LICENSE) · [Security](SECURITY.md)
+[Contributing](CONTRIBUTING.md) · [Project principles](PROJECT_PRINCIPLES.md) ·
+[Apache License 2.0](LICENSE) · [Security](SECURITY.md)
