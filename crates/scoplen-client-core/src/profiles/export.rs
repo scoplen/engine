@@ -12,10 +12,14 @@ use scoplen_client_platform::keystore::MacKeychain;
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum OpenSshExportProfileError {
     /// The command never initializes missing data.
-    #[error("Existing local data was not found. Open the desktop client to set it up first.")]
+    #[error(
+        "Existing local data was not found. Check SPL_DATA_DIR or run sssh init for a new Local workspace."
+    )]
     MissingData,
     /// The desktop must migrate an older store; a newer store needs a matching client.
-    #[error("This store needs a matching desktop version. Open it there before generating config.")]
+    #[error(
+        "This workspace needs a matching Scoplen version. Check the installed version before retrying."
+    )]
     Schema,
     /// The required existing local passphrase was not supplied.
     #[error("This store is locked. Supply its local passphrase file and try again.")]
@@ -24,7 +28,7 @@ pub enum OpenSshExportProfileError {
     #[error("The local passphrase is not correct. Check the selected passphrase file.")]
     WrongPassphrase,
     /// The existing slot or key file was not found in this namespace.
-    #[error("The saved local key was not found. Check the selected desktop data directory.")]
+    #[error("The saved local key was not found. Check the selected workspace data directory.")]
     KeyUnavailable,
     /// The operating system refused to authorize the helper's key read.
     #[error("The {0} could not authorize this helper to read the saved local key. {action}", action = keychain_action(*.0))]

@@ -35,7 +35,7 @@ fn parse(mut args: VecDeque<OsString>, default: Option<OsString>) -> Result<Opti
         Some("host") => {
             args.pop_front();
             if !args.pop_front().is_some_and(|value| value == "list") {
-                return Err(Failure::usage("Use sssh host list or sssh connect host."));
+                return Err(Failure::usage("Use sssh host list, add or trust. See sssh --help."));
             }
             options.list = true;
         }
@@ -275,10 +275,11 @@ pub(super) fn run(args: VecDeque<OsString>, terminal: bool) -> Result<u8, Failur
         let mut out = io::stderr().lock();
         let rows = cli::choices(&hosts).collect::<Vec<_>>();
         if rows.is_empty() {
-            let workspace = if options.profile.is_some() { "Personal" } else { "Local" };
-            return Err(Failure::operation(format!(
-                "No saved Logins in {workspace}. Add one in Scoplen or run sssh profile list."
-            )));
+            return Err(Failure::operation(if options.profile.is_some() {
+                "No saved Logins in Personal. Run sssh profile list to choose a workspace."
+            } else {
+                "No saved Logins in Local. Run sssh host add --help to add one."
+            }));
         }
         for (i, row) in rows.iter().enumerate() {
             write!(out, "{}. ", i + 1)?;
