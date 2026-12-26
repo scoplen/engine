@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Verify the downstream registry without linking a desktop package.
 
-use std::{collections::BTreeSet, convert::Infallible, path::Path};
+use std::{collections::BTreeSet, io, path::Path};
 
 use tauri_specta::{BuilderConfiguration, LanguageExt};
 
@@ -18,9 +18,9 @@ mod host {
 struct Names(BTreeSet<String>);
 
 impl LanguageExt for &mut Names {
-    type Error = Infallible;
+    type Error = io::Error;
 
-    fn export(self, config: &BuilderConfiguration, _: &Path) -> Result<(), Infallible> {
+    fn export(self, config: &BuilderConfiguration, _: &Path) -> io::Result<()> {
         self.0.extend(config.commands.iter().map(|op| op.name().to_owned()));
         assert_eq!(self.0.len(), config.commands.len());
         Ok(())
