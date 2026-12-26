@@ -25,7 +25,8 @@ use crate::generated_open_ssh::GeneratedOpenSshState;
 mod connect;
 pub(crate) mod workspace;
 
-const IDENTIFIER: &str = "com.scoplen.client";
+/// Shared application data and keystore namespace for both CLI distributions.
+pub const IDENTIFIER: &str = "com.scoplen.client";
 const HELP: &str = "Scoplen CLI (sssh)
 
 Usage:
@@ -117,9 +118,9 @@ impl From<io::Error> for Failure {
     }
 }
 
-/// Run the CLI without starting a desktop application.
-pub fn run() -> ExitCode {
-    match dispatch(std::env::args_os().skip(1).collect()) {
+/// Run the CLI using the version of the invoking executable.
+pub fn run(version: &'static str) -> ExitCode {
+    match dispatch(std::env::args_os().skip(1).collect(), version) {
         Ok(code) => ExitCode::from(code),
         Err(error) => {
             let _ = writeln!(io::stderr().lock(), "{}", error.message);
@@ -128,10 +129,10 @@ pub fn run() -> ExitCode {
     }
 }
 
-fn dispatch(mut args: VecDeque<OsString>) -> Result<u8, Failure> {
+fn dispatch(mut args: VecDeque<OsString>, version: &'static str) -> Result<u8, Failure> {
     if args.front().is_some_and(|word| word == "workspace") {
         args.pop_front();
-        return workspace::dispatch(args);
+        return workspace::dispatch(args, version);
     }
     let stdin = io::stdin();
     let stdout = io::stdout();
@@ -158,7 +159,7 @@ fn dispatch(mut args: VecDeque<OsString>) -> Result<u8, Failure> {
         }
         return connect::run(args, terminal);
     }
-    execute(parse(args)?, &mut stdin.lock(), &mut stdout.lock(), terminal)?;
+    execute(parse(args)?, &mut stdin.lock(), &mut stdout.lock(), terminal, version)?;
     Ok(0)
 }
 
@@ -360,6 +361,7 @@ fn execute(
     input: &mut impl BufRead,
     output: &mut impl Write,
     terminal: bool,
+    version: &str,
 ) -> Result<(), Failure> {
     match command {
         Command::Help => {
@@ -367,7 +369,7 @@ fn execute(
             return Ok(());
         }
         Command::Version => {
-            writeln!(output, "sssh {}", env!("CARGO_PKG_VERSION"))?;
+            writeln!(output, "sssh {version}")?;
             return Ok(());
         }
         Command::OpenSsh(ref options) if options.mode == Mode::Interactive && !terminal => {
@@ -747,6 +749,16 @@ mod tests {
             vec![OpenSshExportChoice { profile_id: id, identity_file: path.into() }]
         );
         assert_eq!(options.mode, Mode::DryRun);
+    }
+
+    #[test]
+    fn version_comes_from_the_invoking_distribution() {
+        for flag in ["--version", "-V"] {
+            let mut output = Vec::new();
+            let command = parse([OsString::from(flag)].into()).unwrap();
+            execute(command, &mut io::empty(), &mut output, false, "0.1.2-test").unwrap();
+            assert_eq!(output, b"sssh 0.1.2-test\n");
+        }
     }
 
     #[test]
