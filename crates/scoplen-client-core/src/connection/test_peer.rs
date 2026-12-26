@@ -242,6 +242,9 @@ impl server::Handler for Handler {
             session.channel_success(channel)?;
             session.data(channel, b"scoplen-interactive-ok".to_vec())?;
             session.exit_status_request(channel, 0)?;
+        } else if command == b"exit 7" {
+            session.channel_success(channel)?;
+            session.exit_status_request(channel, 7)?;
         } else if command == crate::session_manager::monitor::PROBE
             && self.mode == Authentication::Forwarding
         {
