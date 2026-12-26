@@ -35,15 +35,17 @@ pub enum OpenSshExportProfileError {
     KeyAuthorizationFailed(MacKeychain),
     /// The native keystore returned another failure when reading the slot.
     #[error(
-        "The system keystore could not read the saved local key. Check it in the desktop client."
+        "The system keystore could not read the saved local key. Unlock your system keystore and retry from the original user account."
     )]
     KeyReadFailed,
     /// The key slot or its passphrase envelope has an invalid encoding.
-    #[error("The saved local key has an invalid format. Check it in the desktop client.")]
+    #[error(
+        "The saved local key has an invalid format. Check the workspace backup before replacing any files."
+    )]
     MalformedKey,
     /// The key was obtained, but SQLCipher could not read the store with it.
     #[error(
-        "The encrypted store could not be read with the saved key. Check it in the desktop client."
+        "The encrypted store could not be read with the saved key. Check that SPL_DATA_DIR and the key belong to the same workspace."
     )]
     StoreKeyRejected,
     /// The existing native slot requires OS permission before it can be read.
@@ -56,24 +58,26 @@ pub enum OpenSshExportProfileError {
     ProfileUnavailable,
     /// Stored immutable identity or retained offline keys did not verify.
     #[error(
-        "The saved account identity or keys could not be verified. Reopen its desktop profile."
+        "The saved account identity or keys could not be verified. Run sssh profile list and confirm the account and server before signing in again."
     )]
     Verification,
     /// A previously captured ready profile changed before publication.
     #[error("The saved profile changed after review. Review the command again.")]
     ContextChanged,
     /// An existing encrypted file or catalog could not be read.
-    #[error("The existing local data could not be read. Check it in the desktop client.")]
+    #[error(
+        "The existing local data could not be read. Check SPL_DATA_DIR and its file permissions."
+    )]
     ReadFailed,
 }
 
 fn keychain_action(keychain: MacKeychain) -> &'static str {
     match keychain {
         MacKeychain::Login => {
-            "Run the installed app's Contents/MacOS/sssh with --dry-run for this profile, keeping input and output connected to Terminal. If macOS prompts, verify the helper and item before allowing access."
+            "Run sssh host list for this profile in an interactive Terminal with the original sssh executable. If macOS prompts, verify the helper and item before allowing access."
         }
         MacKeychain::DataProtection => {
-            "Use the sssh inside the same installed Scoplen app. If access is still denied, generate the config in Settings > Data and ask the distributor to check both executables' Keychain entitlements."
+            "Use the signed sssh executable that created this workspace. For a desktop-created workspace, use that app's Contents/MacOS/sssh. If access is still denied, ask the distributor to check both executables' Keychain entitlements."
         }
     }
 }

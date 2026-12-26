@@ -58,7 +58,7 @@ fn existing_export_refuses_a_keychain_prompt_without_replacing_the_slot() {
                 detail: "private system error".into(),
             }),
             OpenSshExportProfileError::KeyReadFailed,
-            "desktop client",
+            "Unlock your system keystore",
         ),
     ];
     for (RefusedRead(failure), expected, action) in failures {
@@ -80,6 +80,10 @@ fn existing_export_refuses_a_keychain_prompt_without_replacing_the_slot() {
         );
         let message = expected.to_string();
         assert!(message.contains(action));
+        if expected == OpenSshExportProfileError::KeyAuthorizationFailed(MacKeychain::Login) {
+            assert!(message.contains("sssh host list"));
+            assert!(!message.contains("Contents/MacOS/sssh"));
+        }
         assert!(!message.contains("private"));
     }
     assert_eq!(std::fs::read(path).unwrap(), b"existing store");
